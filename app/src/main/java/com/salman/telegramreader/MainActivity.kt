@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,6 +94,8 @@ private fun AppTheme(content: @Composable () -> Unit) {
 private fun Root() {
     val auth by Telegram.auth.collectAsState()
     val error by Telegram.error.collectAsState()
+
+    LaunchedEffect(Unit) { Updater.checkSilently() }
 
     if (auth == Telegram.Auth.Ready) MainScreens() else AuthScreen(auth)
 
@@ -179,7 +182,20 @@ private fun AuthScreen(auth: Telegram.Auth) {
                 Button(onClick = { Telegram.logOut() }) { Text("شروع دوباره") }
             }
         }
+        Spacer(Modifier.height(32.dp))
+        UpdateButton()
     }
+}
+
+/** "Check for update" text button that opens the update dialog. */
+@Composable
+private fun UpdateButton() {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true; Updater.startCheck(scope) }) {
+        Text("بررسی آپدیت (نسخه ${BuildConfig.VERSION_NAME})")
+    }
+    if (open) UpdateDialog(onClose = { open = false })
 }
 
 @Composable
@@ -228,15 +244,29 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
     val chats by Telegram.chatList.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var updateOpen by remember { mutableStateOf(false) }
+    val update by Updater.state.collectAsState()
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("چت‌ها 👻") },
                 actions = {
+                    if (update is Updater.State.Available) {
+                        TextButton(onClick = { updateOpen = true }) { Text("⬆ آپدیت") }
+                    }
                     Box {
                         TextButton(onClick = { menu = true }) { Text("⋮") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("بررسی آپدیت (نسخه ${BuildConfig.VERSION_NAME})") },
+                                onClick = {
+                                    menu = false
+                                    updateOpen = true
+                                    Updater.startCheck(scope)
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text("خروج از حساب") },
                                 onClick = { menu = false; confirmLogout = true },
@@ -260,6 +290,8 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
             }
         }
     }
+
+    if (updateOpen) UpdateDialog(onClose = { updateOpen = false })
 
     if (confirmLogout) {
         AlertDialog(

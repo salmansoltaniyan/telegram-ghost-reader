@@ -8,10 +8,10 @@ It uses TDLib, Telegram's official client library, through the [`dev.g000sha256:
 
 ## Building
 
-GitHub Actions builds the APK on every push to `main` ([.github/workflows/build.yml](.github/workflows/build.yml)):
+GitHub Actions builds the APK on every push to `main` and publishes it ([.github/workflows/build.yml](.github/workflows/build.yml)):
 
-- Download the APK from the run's **Artifacts** section on the **Actions** tab.
-- Pushing a tag such as `v1.0` also puts the APK on the **Releases** page.
+- Each build is published as a new release (`v1.0.<run number>`) on the **Releases** page.
+- In the app, **Check for update** (in the ⋮ menu, or at the bottom of the login screen) downloads the newest release and opens the installer. The first time, Android asks for permission to install apps from this app.
 - To install new versions over old ones without logging in again, every build must be signed with the same key. Store that key, base64-encoded, in the repo secret `SIGNING_KEYSTORE_B64`. It is a debug keystore (password `android`, alias `androiddebugkey`).
 
 You can also open the folder in Android Studio and run the app from there.

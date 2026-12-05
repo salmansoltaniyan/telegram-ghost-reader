@@ -1,18 +1,26 @@
-name: Build APK
+name: Build and release APK
 
+# Every push to main builds the APK and publishes it as a new GitHub release.
+# The app's update button reads the latest release.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,18 +44,23 @@ jobs:
           echo "$SIGNING_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
       - name: Build
-        run: gradle assembleRelease --stacktrace
+        run: gradle assembleRelease -PversionCode=$VERSION_CODE -PversionName=$VERSION_NAME --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk TelegramReader.apk
+        run: cp app/build/outputs/apk/release/app-release.apk TelegramReader-$VERSION_NAME.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: TelegramReader-apk
-          path: TelegramReader.apk
+          path: TelegramReader-*.apk
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          files: TelegramReader.apk
+          tag_name: v${{ env.VERSION_NAME }}
+          name: ${{ env.VERSION_NAME }}
+          body: ${{ github.event.head_commit.message }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: TelegramReader-*.apk
