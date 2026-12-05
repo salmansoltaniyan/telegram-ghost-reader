@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.TelegramReader" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
