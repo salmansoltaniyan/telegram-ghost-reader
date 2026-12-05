@@ -34,17 +34,25 @@ jobs:
           gradle-version: "8.14.3"
 
       # The same key on every build lets a new APK install over the old one
-      # without losing the login. Without the secret, each build gets a new key.
+      # without losing the login. Fail if the secret is missing or invalid.
       - name: Restore signing key
         env:
           SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-        if: env.SIGNING_KEYSTORE_B64 != ''
         run: |
-          mkdir -p ~/.android
-          echo "$SIGNING_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          if [ -z "$SIGNING_KEYSTORE_B64" ]; then
+            echo "ERROR: SIGNING_KEYSTORE_B64 secret is missing!" >&2
+            exit 1
+          fi
+          echo "$SIGNING_KEYSTORE_B64" | tr -d '\r\n' | base64 -d > ci-signing.keystore
+          keytool -list -keystore ci-signing.keystore -storepass android
 
       - name: Build
         run: gradle assembleRelease -PversionCode=$VERSION_CODE -PversionName=$VERSION_NAME --stacktrace
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk TelegramReader-$VERSION_NAME.apk

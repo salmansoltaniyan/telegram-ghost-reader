@@ -18,10 +18,23 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"salmansoltaniyan/telegram-ghost-reader\"")
     }
 
+    signingConfigs {
+        create("ci") {
+            storeFile = rootProject.file("ci-signing.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (rootProject.file("ci-signing.keystore").exists()) {
+                signingConfigs.getByName("ci")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
