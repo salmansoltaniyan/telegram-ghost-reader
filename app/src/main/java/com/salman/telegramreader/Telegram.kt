@@ -14,6 +14,7 @@ import dev.g000sha256.tdl.dto.AuthorizationStateWaitCode
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitPassword
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitPhoneNumber
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitTdlibParameters
+import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
 import dev.g000sha256.tdl.dto.ChatPosition
 import dev.g000sha256.tdl.dto.ChatType
@@ -28,6 +29,7 @@ import dev.g000sha256.tdl.dto.MessageSenderChat
 import dev.g000sha256.tdl.dto.MessageSenderUser
 import dev.g000sha256.tdl.dto.OptionValueBoolean
 import dev.g000sha256.tdl.dto.UpdateAuthorizationState
+import dev.g000sha256.tdl.dto.UpdateChatFolders
 import dev.g000sha256.tdl.dto.UpdateChatLastMessage
 import dev.g000sha256.tdl.dto.UpdateChatPosition
 import dev.g000sha256.tdl.dto.UpdateChatReadInbox
@@ -36,6 +38,7 @@ import dev.g000sha256.tdl.dto.UpdateNewChat
 import dev.g000sha256.tdl.dto.UpdateNewMessage
 import dev.g000sha256.tdl.dto.UpdateUser
 import dev.g000sha256.tdl.dto.User
+import dev.g000sha256.tdl.dto.UserTypeBot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -74,14 +77,23 @@ object Telegram {
         data class Unsupported(val name: String) : Auth
     }
 
-    enum class ChatCategory { Private, Group, Channel }
+    enum class ChatCategory { Private, Bot, Group, Channel }
+
+    data class ChatFolderItem(val id: Int, val title: String)
+
+    data class FoldersState(
+        val folders: List<ChatFolderItem> = emptyList(),
+        val mainPosition: Int = 0,
+    )
 
     data class ChatItem(
         val id: Long,
         val title: String,
         val category: ChatCategory,
+        val privateUserId: Long?,
         val lastMessage: Message?,
         val order: Long,
+        val folderOrders: Map<Int, Long>,
         val unreadCount: Int,
         val lastReadInboxMessageId: Long,
     )
@@ -109,8 +121,17 @@ object Telegram {
     private val _chatList = MutableStateFlow<List<ChatItem>>(emptyList())
     val chatList: StateFlow<List<ChatItem>> = _chatList
 
+    private val _folders = MutableStateFlow(FoldersState())
+    val folders: StateFlow<FoldersState> = _folders
+
     private val _newMessages = MutableSharedFlow<Message>(extraBufferCapacity = 256)
     val newMessages: SharedFlow<Message> = _newMessages
+
+    fun preferTelegramFolders(): Boolean = prefs.getBoolean("prefer_tg_folders", true)
+
+    fun setPreferTelegramFolders(prefer: Boolean) {
+        prefs.edit().putBoolean("prefer_tg_folders", prefer).apply()
+    }
 
     fun start(context: Context) {
         prefs = context.getSharedPreferences("telegram", Context.MODE_PRIVATE)
@@ -126,15 +147,46 @@ object Telegram {
             client.allUpdates.collect { update ->
                 when (update) {
                     is UpdateAuthorizationState -> onAuthState(update.authorizationState)
-                    is UpdateUser -> users[update.user.id] = update.user
+                    is UpdateUser -> {
+                        users[update.user.id] = update.user
+                        var changed = false
+                        for ((id, chat) in chats) {
+                            if (chat.privateUserId == update.user.id) {
+                                val updatedCategory = if (update.user.type is UserTypeBot) {
+                                    ChatCategory.Bot
+                                } else {
+                                    ChatCategory.Private
+                                }
+                                if (chat.category != updatedCategory) {
+                                    chats[id] = chat.copy(category = updatedCategory)
+                                    changed = true
+                                }
+                            }
+                        }
+                        if (changed) publishChats()
+                    }
+                    is UpdateChatFolders -> {
+                        val items = update.chatFolders.map {
+                            ChatFolderItem(id = it.id, title = it.name.text.text)
+                        }
+                        _folders.value = FoldersState(folders = items, mainPosition = update.mainChatListPosition)
+                        scope.launch {
+                            items.forEach { folder ->
+                                client.loadChats(chatList = ChatListFolder(chatFolderId = folder.id), limit = 200)
+                            }
+                        }
+                    }
                     is UpdateNewChat -> {
                         val c = update.chat
+                        val privateUid = (c.type as? ChatTypePrivate)?.userId
                         chats[c.id] = ChatItem(
                             id = c.id,
                             title = c.title,
-                            category = c.type.toCategory(),
+                            category = c.type.toCategory(privateUid),
+                            privateUserId = privateUid,
                             lastMessage = c.lastMessage,
                             order = mainOrder(c.positions),
+                            folderOrders = folderOrders(c.positions),
                             unreadCount = c.unreadCount,
                             lastReadInboxMessageId = c.lastReadInboxMessageId,
                         )
@@ -142,10 +194,24 @@ object Telegram {
                     }
                     is UpdateChatTitle -> editChat(update.chatId) { it.copy(title = update.title) }
                     is UpdateChatLastMessage -> editChat(update.chatId) {
-                        it.copy(lastMessage = update.lastMessage, order = mainOrder(update.positions))
+                        it.copy(
+                            lastMessage = update.lastMessage,
+                            order = mainOrder(update.positions),
+                            folderOrders = folderOrders(update.positions),
+                        )
                     }
-                    is UpdateChatPosition -> if (update.position.list is ChatListMain) {
-                        editChat(update.chatId) { it.copy(order = update.position.order) }
+                    is UpdateChatPosition -> when (val list = update.position.list) {
+                        is ChatListMain -> editChat(update.chatId) { it.copy(order = update.position.order) }
+                        is ChatListFolder -> editChat(update.chatId) { chat ->
+                            val updated = chat.folderOrders.toMutableMap()
+                            if (update.position.order == 0L) {
+                                updated.remove(list.chatFolderId)
+                            } else {
+                                updated[list.chatFolderId] = update.position.order
+                            }
+                            chat.copy(folderOrders = updated)
+                        }
+                        else -> Unit
                     }
                     is UpdateChatReadInbox -> editChat(update.chatId) {
                         it.copy(
@@ -164,14 +230,27 @@ object Telegram {
         }
     }
 
-    private fun ChatType.toCategory(): ChatCategory = when (this) {
-        is ChatTypePrivate, is ChatTypeSecret -> ChatCategory.Private
+    private fun ChatType.toCategory(privateUserId: Long?): ChatCategory = when (this) {
+        is ChatTypePrivate -> if (privateUserId != null && users[privateUserId]?.type is UserTypeBot) {
+            ChatCategory.Bot
+        } else {
+            ChatCategory.Private
+        }
+        is ChatTypeSecret -> ChatCategory.Private
         is ChatTypeBasicGroup -> ChatCategory.Group
         is ChatTypeSupergroup -> if (isChannel) ChatCategory.Channel else ChatCategory.Group
     }
 
     private fun mainOrder(positions: Array<ChatPosition>): Long =
         positions.firstOrNull { it.list is ChatListMain }?.order ?: 0L
+
+    private fun folderOrders(positions: Array<ChatPosition>): Map<Int, Long> =
+        buildMap {
+            for (p in positions) {
+                val list = p.list
+                if (list is ChatListFolder && p.order != 0L) put(list.chatFolderId, p.order)
+            }
+        }
 
     private fun editChat(id: Long, change: (ChatItem) -> ChatItem) {
         val old = chats[id] ?: return
@@ -181,7 +260,7 @@ object Telegram {
 
     private fun publishChats() {
         _chatList.value = chats.values
-            .filter { it.order != 0L }
+            .filter { it.order != 0L || it.folderOrders.isNotEmpty() }
             .sortedByDescending { it.order }
     }
 
@@ -215,6 +294,7 @@ object Telegram {
                 // After log out the client is finished; start a fresh one for the next login.
                 chats.clear()
                 users.clear()
+                _folders.value = FoldersState()
                 publishChats()
                 _auth.value = Auth.Loading
                 scope.launch { startClient() }

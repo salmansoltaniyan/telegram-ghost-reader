@@ -27,5 +27,5 @@ To keep Telegram from distracting you, turn notifications fully off for the offi
 
 - Read only: you cannot send messages.
 - Photos download automatically and open full screen with zoom. Videos and GIFs download when you tap them and play in the app. Voice notes and audio messages can be downloaded and played inline without marking them as listened. Documents show as a title.
-- Chats are organized into All, Private, Groups, and Channels tabs, with search in both the chat list and inside chats.
+- Chats automatically sync your Telegram folders (when configured) and can also be switched in the ⋮ menu to built-in type tabs (`All`, `Private`, `Bots`, `Groups`, `Channels`), with search in both the chat list and inside chats.
 - Edited or deleted messages refresh only when you open the chat again.

@@ -37,7 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -277,11 +277,20 @@ private fun SingleField(
 
 // ---------------- Chats ----------------
 
-private enum class ChatTab(val label: String, val category: Telegram.ChatCategory?) {
-    All("All", null),
-    Private("Private", Telegram.ChatCategory.Private),
-    Groups("Groups", Telegram.ChatCategory.Group),
-    Channels("Channels", Telegram.ChatCategory.Channel),
+private sealed class ListTab(val key: String, val label: String) {
+    data object All : ListTab("all", "All")
+    data class Category(val catLabel: String, val category: Telegram.ChatCategory) :
+        ListTab("cat:${category.name}", catLabel)
+    data class Folder(val id: Int, val folderTitle: String) :
+        ListTab("folder:$id", folderTitle)
+}
+
+private fun ListTab.chatsForTab(allChats: List<Telegram.ChatItem>): List<Telegram.ChatItem> = when (this) {
+    ListTab.All -> allChats.filter { it.order != 0L }
+    is ListTab.Category -> allChats.filter { it.order != 0L && it.category == category }
+    is ListTab.Folder -> allChats
+        .filter { (it.folderOrders[id] ?: 0L) != 0L }
+        .sortedByDescending { it.folderOrders[id] ?: 0L }
 }
 
 @Composable
@@ -300,7 +309,9 @@ private fun MainScreens() {
 @Composable
 private fun ChatListScreen(onOpen: (Long) -> Unit) {
     val chats by Telegram.chatList.collectAsState()
-    var selectedTab by rememberSaveable { mutableStateOf(ChatTab.All) }
+    val foldersState by Telegram.folders.collectAsState()
+    var preferTelegramFolders by rememberSaveable { mutableStateOf(Telegram.preferTelegramFolders()) }
+    var selectedTabKey by rememberSaveable { mutableStateOf("all") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
@@ -309,6 +320,25 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
     val update by Updater.state.collectAsState()
     val scope = rememberCoroutineScope()
 
+    val tabs = remember(foldersState, preferTelegramFolders) {
+        if (preferTelegramFolders && foldersState.folders.isNotEmpty()) {
+            val folderTabs = foldersState.folders.map { ListTab.Folder(it.id, it.title) }.toMutableList<ListTab>()
+            val pos = foldersState.mainPosition.coerceIn(0, folderTabs.size)
+            folderTabs.add(pos, ListTab.All)
+            folderTabs
+        } else {
+            listOf(
+                ListTab.All,
+                ListTab.Category("Private", Telegram.ChatCategory.Private),
+                ListTab.Category("Bots", Telegram.ChatCategory.Bot),
+                ListTab.Category("Groups", Telegram.ChatCategory.Group),
+                ListTab.Category("Channels", Telegram.ChatCategory.Channel),
+            )
+        }
+    }
+    val selectedTabIndex = tabs.indexOfFirst { it.key == selectedTabKey }.let { if (it >= 0) it else 0 }
+    val activeTab = tabs[selectedTabIndex]
+
     if (searching) {
         BackHandler {
             searching = false
@@ -316,17 +346,13 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
         }
     }
 
-    val filteredChats = remember(chats, selectedTab, query) {
-        val byCategory = if (selectedTab.category == null) {
-            chats
-        } else {
-            chats.filter { it.category == selectedTab.category }
-        }
+    val filteredChats = remember(chats, activeTab, query) {
+        val tabChats = activeTab.chatsForTab(chats)
         val q = query.trim()
         if (q.isEmpty()) {
-            byCategory
+            tabChats
         } else {
-            byCategory.filter { chat ->
+            tabChats.filter { chat ->
                 chat.title.contains(q, ignoreCase = true) ||
                     (chat.lastMessage?.displayText()?.contains(q, ignoreCase = true) == true)
             }
@@ -366,6 +392,26 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
                             Box {
                                 TextButton(onClick = { menu = true }) { Text("⋮") }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    if (foldersState.folders.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    if (preferTelegramFolders) {
+                                                        "Tabs: Switch to Chat Types"
+                                                    } else {
+                                                        "Tabs: Switch to Telegram Folders"
+                                                    },
+                                                )
+                                            },
+                                            onClick = {
+                                                menu = false
+                                                val next = !preferTelegramFolders
+                                                preferTelegramFolders = next
+                                                Telegram.setPreferTelegramFolders(next)
+                                                selectedTabKey = "all"
+                                            },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Check for updates (v${BuildConfig.VERSION_NAME})") },
                                         onClick = {
@@ -383,19 +429,21 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
                         }
                     },
                 )
-                PrimaryTabRow(
-                    selectedTabIndex = selectedTab.ordinal,
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.primary,
+                    edgePadding = 12.dp,
                 ) {
-                    ChatTab.entries.forEach { tab ->
+                    tabs.forEach { tab ->
                         val unreadChats = remember(chats, tab) {
-                            chats.count { (tab.category == null || it.category == tab.category) && it.unreadCount > 0 }
+                            tab.chatsForTab(chats).count { it.unreadCount > 0 }
                         }
                         val label = if (unreadChats > 0) "${tab.label} ($unreadChats)" else tab.label
+                        val selected = tab.key == activeTab.key
                         Tab(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            selected = selected,
+                            onClick = { selectedTabKey = tab.key },
                             selectedContentColor = MaterialTheme.colorScheme.primary,
                             unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             text = {
@@ -403,7 +451,7 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
                                     label,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (selectedTab == tab) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 )
                             },
                         )
@@ -421,7 +469,7 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
             filteredChats.isEmpty() -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Text(
-                        if (query.isNotBlank()) "No matching chats" else "No ${selectedTab.label.lowercase()} chats",
+                        if (query.isNotBlank()) "No matching chats" else "No chats in ${activeTab.label}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyLarge,
                     )
