@@ -38,29 +38,29 @@ fun UpdateDialog(onClose: () -> Unit) {
         Updater.State.Checking -> AlertDialog(
             onDismissRequest = close,
             confirmButton = {},
-            title = { Text("بررسی آپدیت") },
+            title = { Text("Checking for updates") },
             text = { CircularProgressIndicator() },
         )
 
         Updater.State.UpToDate -> AlertDialog(
             onDismissRequest = close,
-            confirmButton = { TextButton(onClick = close) { Text("باشه") } },
-            title = { Text("آپدیت") },
-            text = { Text("آخرین نسخه نصب است (${BuildConfig.VERSION_NAME}).") },
+            confirmButton = { TextButton(onClick = close) { Text("OK") } },
+            title = { Text("Up to date") },
+            text = { Text("You are running the latest version (${BuildConfig.VERSION_NAME}).") },
         )
 
         is Updater.State.Available -> AlertDialog(
             onDismissRequest = close,
             confirmButton = {
                 TextButton(onClick = { scope.launch { Updater.downloadAndInstall(context, s.release) } }) {
-                    Text("دانلود و نصب")
+                    Text("Download & install")
                 }
             },
-            dismissButton = { TextButton(onClick = close) { Text("بعداً") } },
-            title = { Text("نسخه‌ی جدید: ${s.release.name}") },
+            dismissButton = { TextButton(onClick = close) { Text("Later") } },
+            title = { Text("New version: ${s.release.name}") },
             text = {
                 Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                    Text("نسخه‌ی فعلی: ${BuildConfig.VERSION_NAME}")
+                    Text("Current version: ${BuildConfig.VERSION_NAME}")
                     if (s.release.notes.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(s.release.notes)
@@ -72,7 +72,7 @@ fun UpdateDialog(onClose: () -> Unit) {
         is Updater.State.Downloading -> AlertDialog(
             onDismissRequest = {},
             confirmButton = {},
-            title = { Text("در حال دانلود…") },
+            title = { Text("Downloading…") },
             text = {
                 Column {
                     LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
@@ -84,8 +84,8 @@ fun UpdateDialog(onClose: () -> Unit) {
 
         is Updater.State.Failed -> AlertDialog(
             onDismissRequest = close,
-            confirmButton = { TextButton(onClick = close) { Text("باشه") } },
-            title = { Text("خطا") },
+            confirmButton = { TextButton(onClick = close) { Text("OK") } },
+            title = { Text("Error") },
             text = { Text(s.message) },
         )
     }

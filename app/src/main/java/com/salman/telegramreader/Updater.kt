@@ -51,7 +51,7 @@ object Updater {
             val r = latestRelease()
             if (r != null && r.versionCode > BuildConfig.VERSION_CODE) State.Available(r) else State.UpToDate
         } catch (e: Exception) {
-            State.Failed("بررسی آپدیت ناموفق بود: ${e.message}")
+            State.Failed("Update check failed: ${e.message}")
         }
     }
 
@@ -116,7 +116,7 @@ object Updater {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (e: Exception) {
-            _state.value = State.Failed("دانلود آپدیت ناموفق بود: ${e.message}")
+            _state.value = State.Failed("Update download failed: ${e.message}")
         }
     }
 

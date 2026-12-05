@@ -1,6 +1,5 @@
 package com.salman.telegramreader
 
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,14 +11,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,18 +34,24 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -58,13 +64,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.g000sha256.tdl.dto.Message
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -75,18 +83,57 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF0A58CA),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD6E6FF),
+    onPrimaryContainer = Color(0xFF071A38),
+    secondary = Color(0xFF2B4C7E),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE5ECF6),
+    onSecondaryContainer = Color(0xFF102033),
+    tertiary = Color(0xFF0E6B3A),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD2F4DF),
+    onTertiaryContainer = Color(0xFF082D18),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF0D1117),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0D1117),
+    surfaceVariant = Color(0xFFEEF1F5),
+    onSurfaceVariant = Color(0xFF2F3742),
+    outline = Color(0xFF5C6573),
+    outlineVariant = Color(0xFFD0D7E0),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFF70A8FF),
+    onPrimary = Color(0xFF061B38),
+    primaryContainer = Color(0xFF1B3A6B),
+    onPrimaryContainer = Color(0xFFEAF2FF),
+    secondary = Color(0xFF9BBCEB),
+    onSecondary = Color(0xFF0A1D36),
+    secondaryContainer = Color(0xFF1E2633),
+    onSecondaryContainer = Color(0xFFE2E8F0),
+    tertiary = Color(0xFF66D195),
+    onTertiary = Color(0xFF052412),
+    tertiaryContainer = Color(0xFF15442A),
+    onTertiaryContainer = Color(0xFFE2FCEB),
+    background = Color(0xFF0E1116),
+    onBackground = Color(0xFFF3F6FA),
+    surface = Color(0xFF151A22),
+    onSurface = Color(0xFFF3F6FA),
+    surfaceVariant = Color(0xFF222934),
+    onSurfaceVariant = Color(0xFFC9D1DC),
+    outline = Color(0xFF8B95A5),
+    outlineVariant = Color(0xFF2D3644),
+)
+
 @Composable
 private fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
+    val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
     MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize(), content = content)
+        Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground, content = content)
     }
 }
 
@@ -102,8 +149,8 @@ private fun Root() {
     error?.let {
         AlertDialog(
             onDismissRequest = Telegram::clearError,
-            confirmButton = { TextButton(onClick = Telegram::clearError) { Text("باشه") } },
-            title = { Text("خطا") },
+            confirmButton = { TextButton(onClick = Telegram::clearError) { Text("OK") } },
+            title = { Text("Error") },
             text = { Text(it) },
         )
     }
@@ -129,8 +176,9 @@ private fun AuthScreen(auth: Telegram.Auth) {
                 var id by rememberSaveable { mutableStateOf("") }
                 var hash by rememberSaveable { mutableStateOf("") }
                 Text(
-                    "api_id و api_hash را از my.telegram.org → API development tools بگیرید و اینجا وارد کنید.",
+                    "Get your api_id and api_hash from my.telegram.org → API development tools and enter them below.",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
@@ -151,35 +199,38 @@ private fun AuthScreen(auth: Telegram.Auth) {
                 Button(
                     onClick = { Telegram.submitApiKeys(id.toInt(), hash) },
                     enabled = id.isNotEmpty() && id.length <= 9 && hash.length >= 16,
-                ) { Text("ادامه") }
+                ) { Text("Continue") }
             }
 
             Telegram.Auth.WaitPhone -> SingleField(
-                hint = "شماره تلفن با کد کشور، مثلاً +98912…",
-                label = "شماره تلفن",
+                hint = "Phone number with country code, e.g. +15551234567",
+                label = "Phone number",
                 keyboard = KeyboardType.Phone,
                 onSubmit = { Telegram.submitPhone(it) },
             )
 
             Telegram.Auth.WaitCode -> SingleField(
-                hint = "کد ورود را تلگرام (در خود اپ تلگرام یا با SMS) فرستاده است.",
-                label = "کد ورود",
+                hint = "Enter the login code Telegram sent (in the Telegram app or via SMS).",
+                label = "Login code",
                 keyboard = KeyboardType.Number,
                 onSubmit = { Telegram.submitCode(it) },
             )
 
             is Telegram.Auth.WaitPassword -> SingleField(
-                hint = "رمز دو مرحله‌ای" + if (auth.hint.isNotBlank()) " (راهنما: ${auth.hint})" else "",
-                label = "رمز",
+                hint = "Two-step verification password" + if (auth.hint.isNotBlank()) " (hint: ${auth.hint})" else "",
+                label = "Password",
                 keyboard = KeyboardType.Password,
                 password = true,
                 onSubmit = { Telegram.submitPassword(it) },
             )
 
             is Telegram.Auth.Unsupported -> {
-                Text("این مرحله‌ی ورود پشتیبانی نمی‌شود: ${auth.name}\nبا اپ رسمی تلگرام کار ورود را کامل کنید و دوباره امتحان کنید.")
+                Text(
+                    "Unsupported login step: ${auth.name}\nComplete login in the official Telegram app and try again.",
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { Telegram.logOut() }) { Text("شروع دوباره") }
+                Button(onClick = { Telegram.logOut() }) { Text("Start over") }
             }
         }
         Spacer(Modifier.height(32.dp))
@@ -187,13 +238,13 @@ private fun AuthScreen(auth: Telegram.Auth) {
     }
 }
 
-/** "Check for update" text button that opens the update dialog. */
+/** "Check for updates" text button that opens the update dialog. */
 @Composable
 private fun UpdateButton() {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true; Updater.startCheck(scope) }) {
-        Text("بررسی آپدیت (نسخه ${BuildConfig.VERSION_NAME})")
+        Text("Check for updates (v${BuildConfig.VERSION_NAME})")
     }
     if (open) UpdateDialog(onClose = { open = false })
 }
@@ -208,23 +259,30 @@ private fun SingleField(
 ) {
     var value by rememberSaveable(label) { mutableStateOf("") }
     var sent by remember(label) { mutableStateOf(false) }
-    Text(hint, style = MaterialTheme.typography.bodyMedium)
+    Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
     Spacer(Modifier.height(16.dp))
     OutlinedTextField(
         value, { value = it; sent = false },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(16.dp))
     Button(onClick = { sent = true; onSubmit(value) }, enabled = value.isNotBlank() && !sent) {
-        Text("ادامه")
+        Text("Continue")
     }
 }
 
 // ---------------- Chats ----------------
+
+private enum class ChatTab(val label: String, val category: Telegram.ChatCategory?) {
+    All("All", null),
+    Private("Private", Telegram.ChatCategory.Private),
+    Groups("Groups", Telegram.ChatCategory.Group),
+    Channels("Channels", Telegram.ChatCategory.Channel),
+}
 
 @Composable
 private fun MainScreens() {
@@ -242,50 +300,139 @@ private fun MainScreens() {
 @Composable
 private fun ChatListScreen(onOpen: (Long) -> Unit) {
     val chats by Telegram.chatList.collectAsState()
+    var selectedTab by rememberSaveable { mutableStateOf(ChatTab.All) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var updateOpen by remember { mutableStateOf(false) }
     val update by Updater.state.collectAsState()
     val scope = rememberCoroutineScope()
 
+    if (searching) {
+        BackHandler {
+            searching = false
+            query = ""
+        }
+    }
+
+    val filteredChats = remember(chats, selectedTab, query) {
+        val byCategory = if (selectedTab.category == null) {
+            chats
+        } else {
+            chats.filter { it.category == selectedTab.category }
+        }
+        val q = query.trim()
+        if (q.isEmpty()) {
+            byCategory
+        } else {
+            byCategory.filter { chat ->
+                chat.title.contains(q, ignoreCase = true) ||
+                    (chat.lastMessage?.displayText()?.contains(q, ignoreCase = true) == true)
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("چت‌ها 👻") },
-                actions = {
-                    if (update is Updater.State.Available) {
-                        TextButton(onClick = { updateOpen = true }) { Text("⬆ آپدیت") }
-                    }
-                    Box {
-                        TextButton(onClick = { menu = true }) { Text("⋮") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("بررسی آپدیت (نسخه ${BuildConfig.VERSION_NAME})") },
-                                onClick = {
-                                    menu = false
-                                    updateOpen = true
-                                    Updater.startCheck(scope)
-                                },
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    title = {
+                        if (searching) {
+                            SearchTopBarField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = "Search chats...",
                             )
-                            DropdownMenuItem(
-                                text = { Text("خروج از حساب") },
-                                onClick = { menu = false; confirmLogout = true },
-                            )
+                        } else {
+                            Text("Telegram Reader", fontWeight = FontWeight.SemiBold)
                         }
+                    },
+                    actions = {
+                        if (searching) {
+                            TextButton(onClick = {
+                                if (query.isNotEmpty()) query = "" else searching = false
+                            }) { Text("✕") }
+                        } else {
+                            if (update is Updater.State.Available) {
+                                TextButton(onClick = { updateOpen = true }) { Text("⬆ Update") }
+                            }
+                            TextButton(onClick = { searching = true }) { Text("🔍") }
+                            Box {
+                                TextButton(onClick = { menu = true }) { Text("⋮") }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Check for updates (v${BuildConfig.VERSION_NAME})") },
+                                        onClick = {
+                                            menu = false
+                                            updateOpen = true
+                                            Updater.startCheck(scope)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Log out") },
+                                        onClick = { menu = false; confirmLogout = true },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+                PrimaryTabRow(
+                    selectedTabIndex = selectedTab.ordinal,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    ChatTab.entries.forEach { tab ->
+                        val unreadChats = remember(chats, tab) {
+                            chats.count { (tab.category == null || it.category == tab.category) && it.unreadCount > 0 }
+                        }
+                        val label = if (unreadChats > 0) "${tab.label} ($unreadChats)" else tab.label
+                        Tab(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = {
+                                Text(
+                                    label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (selectedTab == tab) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                            },
+                        )
                     }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
-        if (chats.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+        when {
+            chats.isEmpty() -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
             }
-        } else {
-            LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-                items(chats, key = { it.id }) { chat ->
-                    ChatRow(chat) { onOpen(chat.id) }
-                    HorizontalDivider()
+            filteredChats.isEmpty() -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (query.isNotBlank()) "No matching chats" else "No ${selectedTab.label.lowercase()} chats",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+            else -> {
+                LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+                    items(filteredChats, key = { it.id }) { chat ->
+                        ChatRow(chat) { onOpen(chat.id) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
         }
@@ -297,11 +444,11 @@ private fun ChatListScreen(onOpen: (Long) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
             confirmButton = {
-                TextButton(onClick = { confirmLogout = false; Telegram.logOut() }) { Text("خروج") }
+                TextButton(onClick = { confirmLogout = false; Telegram.logOut() }) { Text("Log out") }
             },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("انصراف") } },
-            title = { Text("خروج از حساب؟") },
-            text = { Text("این نشست تلگرام در این اپ بسته می‌شود.") },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
+            title = { Text("Log out?") },
+            text = { Text("This will close your Telegram session in this app.") },
         )
     }
 }
@@ -319,16 +466,23 @@ private fun ChatRow(chat: Telegram.ChatItem, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     chat.title,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 chat.lastMessage?.let {
-                    Text(it.timeText(), style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.padding(horizontal = 4.dp))
+                    Text(
+                        it.timeText(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 chat.lastMessage?.displayText()?.replace('\n', ' ') ?: "",
                 style = MaterialTheme.typography.bodyMedium,
@@ -339,7 +493,10 @@ private fun ChatRow(chat: Telegram.ChatItem, onClick: () -> Unit) {
         }
         if (chat.unreadCount > 0) {
             Spacer(Modifier.padding(4.dp))
-            Badge { Text(chat.unreadCount.toString()) }
+            Badge(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) { Text(chat.unreadCount.toString()) }
         }
     }
 }
@@ -359,6 +516,23 @@ private fun ChatScreen(chatId: Long, onBack: () -> Unit) {
     val listState = rememberLazyListState()
     var viewing by remember(chatId) { mutableStateOf<Media?>(null) }
 
+    var searching by rememberSaveable(chatId) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(chatId) { mutableStateOf("") }
+    var searchLoading by remember(chatId) { mutableStateOf(false) }
+    var remoteResults by remember(chatId) { mutableStateOf<List<Message>>(emptyList()) }
+
+    DisposableEffect(chatId) {
+        onDispose { AudioPlaybackManager.stop() }
+    }
+
+    if (searching) {
+        BackHandler {
+            searching = false
+            searchQuery = ""
+            remoteResults = emptyList()
+        }
+    }
+
     LaunchedEffect(chatId) {
         launch {
             Telegram.newMessages.collect { m ->
@@ -370,14 +544,40 @@ private fun ChatScreen(chatId: Long, onBack: () -> Unit) {
         loading = false
     }
 
+    LaunchedEffect(chatId, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            remoteResults = emptyList()
+            searchLoading = false
+            return@LaunchedEffect
+        }
+        searchLoading = true
+        delay(300L)
+        remoteResults = Telegram.searchChatMessages(chatId, q)
+        searchLoading = false
+    }
+
+    val activeQuery = searchQuery.trim()
+    val isSearchActive = searching && activeQuery.isNotEmpty()
+    val displayedMessages = remember(messages.toList(), remoteResults, activeQuery, isSearchActive) {
+        if (!isSearchActive) {
+            messages.toList()
+        } else {
+            val localMatches = messages.filter { it.displayText().contains(activeQuery, ignoreCase = true) }
+            (remoteResults + localMatches)
+                .distinctBy { it.id }
+                .sortedByDescending { it.date }
+        }
+    }
+
     val nearTop by remember {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             last >= messages.size - 5
         }
     }
-    LaunchedEffect(nearTop, loading, reachedStart) {
-        if (nearTop && !loading && !reachedStart && messages.isNotEmpty()) {
+    LaunchedEffect(nearTop, loading, reachedStart, isSearchActive) {
+        if (!isSearchActive && nearTop && !loading && !reachedStart && messages.isNotEmpty()) {
             loading = true
             val older = Telegram.loadHistory(chatId, fromMessageId = messages.last().id)
             if (older.isEmpty()) reachedStart = true
@@ -389,33 +589,99 @@ private fun ChatScreen(chatId: Long, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(chat?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("‹ بازگشت") } },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                title = {
+                    if (searching) {
+                        SearchTopBarField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = "Search in chat...",
+                        )
+                    } else {
+                        Text(
+                            chat?.title ?: "",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    TextButton(onClick = {
+                        if (searching) {
+                            searching = false
+                            searchQuery = ""
+                            remoteResults = emptyList()
+                        } else {
+                            onBack()
+                        }
+                    }) { Text("‹ Back") }
+                },
+                actions = {
+                    if (searching) {
+                        TextButton(onClick = {
+                            if (searchQuery.isNotEmpty()) {
+                                searchQuery = ""
+                                remoteResults = emptyList()
+                            } else {
+                                searching = false
+                            }
+                        }) { Text("✕") }
+                    } else {
+                        TextButton(onClick = { searching = true }) { Text("🔍") }
+                    }
+                },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            val bannerText = when {
+                isSearchActive && searchLoading -> "Searching for \"$activeQuery\"..."
+                isSearchActive -> "${displayedMessages.size} result(s) for \"$activeQuery\""
+                else -> "Ghost mode: messages are never marked as read"
+            }
             Text(
-                "حالت مخفی: پیام‌ها برای فرستنده خوانده‌شده نمی‌شوند",
-                style = MaterialTheme.typography.labelSmall,
+                bannerText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             )
-            LazyColumn(
-                state = listState,
-                reverseLayout = true,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-            ) {
-                items(messages, key = { it.id }) { m ->
-                    MessageBubble(m, unread = !m.isOutgoing && m.id > lastRead, onMediaClick = { viewing = it })
+
+            if (isSearchActive && !searchLoading && displayedMessages.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "No messages found",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
-                if (loading) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+            } else {
+                LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(8.dp),
+                ) {
+                    items(displayedMessages, key = { it.id }) { m ->
+                        MessageBubble(
+                            m = m,
+                            unread = !m.isOutgoing && m.id > lastRead,
+                            onMediaClick = { viewing = it },
+                        )
+                    }
+                    if ((!isSearchActive && loading) || (isSearchActive && searchLoading)) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
                         }
                     }
                 }
@@ -425,8 +691,8 @@ private fun ChatScreen(chatId: Long, onBack: () -> Unit) {
     viewing?.let { MediaViewer(it, onClose = { viewing = null }) }
 
     // Keep the newest message in view when one arrives while already at the bottom.
-    LaunchedEffect(messages.firstOrNull()?.id) {
-        if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+    LaunchedEffect(messages.firstOrNull()?.id, isSearchActive) {
+        if (!isSearchActive && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 }
 
@@ -434,52 +700,90 @@ private fun ChatScreen(chatId: Long, onBack: () -> Unit) {
 private fun MessageBubble(m: Message, unread: Boolean, onMediaClick: (Media) -> Unit) {
     val outgoing = m.isOutgoing
     val media = remember(m.id) { m.media() }
+    val audio = remember(m.id) { m.audioAttachment() }
+
+    val bubbleBg = when {
+        outgoing -> MaterialTheme.colorScheme.primaryContainer
+        unread -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val primaryText = when {
+        outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
+        unread -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val secondaryText = when {
+        outgoing -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+        unread -> MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Box(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
         contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Column(
-            Modifier
-                .widthIn(max = 320.dp)
-                .background(
-                    when {
-                        outgoing -> MaterialTheme.colorScheme.primaryContainer
-                        unread -> MaterialTheme.colorScheme.tertiaryContainer
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    RoundedCornerShape(12.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            if (!outgoing) {
-                val name = Telegram.senderName(m.senderId)
-                if (name.isNotEmpty()) {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+        CompositionLocalProvider(LocalContentColor provides primaryText) {
+            Column(
+                Modifier
+                    .widthIn(max = 320.dp)
+                    .background(bubbleBg, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                if (!outgoing) {
+                    val name = Telegram.senderName(m.senderId)
+                    if (name.isNotEmpty()) {
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-            }
-            if (media != null) {
-                Spacer(Modifier.height(4.dp))
-                MediaThumb(media, onClick = { onMediaClick(media) })
-                val caption = m.bodyText()
-                if (caption.isNotBlank()) {
+                if (media != null || audio != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text(caption, style = MaterialTheme.typography.bodyLarge)
+                    if (media != null) {
+                        MediaThumb(media, onClick = { onMediaClick(media) })
+                    } else if (audio != null) {
+                        AudioPlayerBubble(audio = audio, primaryText = primaryText, secondaryText = secondaryText)
+                    }
+                    val caption = m.bodyText()
+                    if (caption.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(caption, color = primaryText, style = MaterialTheme.typography.bodyLarge)
+                    }
+                } else {
+                    Text(m.displayText(), color = primaryText, style = MaterialTheme.typography.bodyLarge)
                 }
-            } else {
-                Text(m.displayText(), style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    (if (unread) "● NEW  " else "") + m.timeText(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryText,
+                    modifier = Modifier.align(Alignment.End),
+                )
             }
-            Text(
-                (if (unread) "● جدید  " else "") + m.timeText(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.End),
-            )
         }
     }
+}
+
+@Composable
+private fun SearchTopBarField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        singleLine = true,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

@@ -16,6 +16,11 @@ import dev.g000sha256.tdl.dto.AuthorizationStateWaitPhoneNumber
 import dev.g000sha256.tdl.dto.AuthorizationStateWaitTdlibParameters
 import dev.g000sha256.tdl.dto.ChatListMain
 import dev.g000sha256.tdl.dto.ChatPosition
+import dev.g000sha256.tdl.dto.ChatType
+import dev.g000sha256.tdl.dto.ChatTypeBasicGroup
+import dev.g000sha256.tdl.dto.ChatTypePrivate
+import dev.g000sha256.tdl.dto.ChatTypeSecret
+import dev.g000sha256.tdl.dto.ChatTypeSupergroup
 import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.Message
 import dev.g000sha256.tdl.dto.MessageSender
@@ -69,9 +74,12 @@ object Telegram {
         data class Unsupported(val name: String) : Auth
     }
 
+    enum class ChatCategory { Private, Group, Channel }
+
     data class ChatItem(
         val id: Long,
         val title: String,
+        val category: ChatCategory,
         val lastMessage: Message?,
         val order: Long,
         val unreadCount: Int,
@@ -124,6 +132,7 @@ object Telegram {
                         chats[c.id] = ChatItem(
                             id = c.id,
                             title = c.title,
+                            category = c.type.toCategory(),
                             lastMessage = c.lastMessage,
                             order = mainOrder(c.positions),
                             unreadCount = c.unreadCount,
@@ -153,6 +162,12 @@ object Telegram {
             // Any first request makes TDLib report its authorization state.
             client.setLogVerbosityLevel(newVerbosityLevel = 1)
         }
+    }
+
+    private fun ChatType.toCategory(): ChatCategory = when (this) {
+        is ChatTypePrivate, is ChatTypeSecret -> ChatCategory.Private
+        is ChatTypeBasicGroup -> ChatCategory.Group
+        is ChatTypeSupergroup -> if (isChannel) ChatCategory.Channel else ChatCategory.Group
     }
 
     private fun mainOrder(positions: Array<ChatPosition>): Long =
@@ -221,14 +236,14 @@ object Telegram {
             useSecretChats = false,
             apiId = apiId,
             apiHash = apiHash,
-            systemLanguageCode = "fa",
+            systemLanguageCode = "en",
             deviceModel = Build.MODEL ?: "Android",
             systemVersion = Build.VERSION.RELEASE ?: "",
             applicationVersion = "1.0",
         )
         if (result is TdlResult.Failure) {
             prefs.edit().remove("api_id").remove("api_hash").apply()
-            _error.value = "api_id یا api_hash قبول نشد: ${result.message}"
+            _error.value = "Invalid api_id or api_hash: ${result.message}"
             _auth.value = Auth.NeedApiKeys
         }
     }
@@ -300,8 +315,35 @@ object Telegram {
         }
 
     /**
+     * Searches messages inside a chat without marking anything as read.
+     */
+    suspend fun searchChatMessages(
+        chatId: Long,
+        query: String,
+        fromMessageId: Long = 0L,
+        limit: Int = 50,
+    ): List<Message> = withContext(stateDispatcher) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        when (val r = client.searchChatMessages(
+            chatId = chatId,
+            query = trimmed,
+            fromMessageId = fromMessageId,
+            offset = 0,
+            limit = limit,
+        )) {
+            is TdlResult.Success -> r.result.messages.toList()
+            is TdlResult.Failure -> {
+                _error.value = r.message
+                emptyList()
+            }
+        }
+    }
+
+    /**
      * Downloads a file and returns its local path, or null on failure.
-     * Downloading media does not mark the message as read or the media as viewed.
+     * Downloading media (including voice notes) does not call openMessageContent
+     * or mark the message as read/listened.
      */
     suspend fun download(file: TdFile): String? {
         if (file.local.isDownloadingCompleted) return file.local.path
